@@ -55,7 +55,6 @@ export default function COBIL0A()
 				<p>Previous balance: { result.previousBalance }</p>}
 			{result?.remainingBalance != null &&
 				<p>Remaining balance: { result.remainingBalance }</p>}
-			<a href="/menu">Back to menu</a>
 		</main>
 	);
 }

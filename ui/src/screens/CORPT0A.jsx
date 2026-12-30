@@ -126,7 +126,6 @@ export default function CORPT0A()
 					</tr>) }</tbody>
 				</table> }
 			</section>
-			<a href="/menu">Back to menu</a>
 		</section>
 	);
 }

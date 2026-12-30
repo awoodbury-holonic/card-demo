@@ -33,7 +33,7 @@ export default function CCRDLIA()
 				<div className="data-table-scroll">
 			<table className="data-table">
 				<thead><tr><th>Account ID</th><th>Card number</th><th>Status</th><th>Actions</th></tr></thead>
-				<tbody>{rows.map((row) => <tr key={row.cardNumber}><td>{row.accountId}</td><td>{row.cardNumber}</td><td>{row.activeStatus}</td><td><span className="table-action-group"><a className="table-action-link" href={"/cards?operation=view&cardNumber=" + encodeURIComponent(row.cardNumber)}>Details</a><a className="table-action-link" href={"/cards?operation=update&cardNumber=" + encodeURIComponent(row.cardNumber)}>Update</a></span></td></tr>)}</tbody>
+				<tbody>{rows.map((row) => <tr key={row.cardNumber}><td>{row.accountId}</td><td>{row.cardNumber}</td><td>{row.activeStatus}</td><td><span className="table-action-group"><a className="table-action-link" href={"/cards?operation=view&cardNumber=" + encodeURIComponent(row.cardNumber)}>View</a><a className="table-action-link" href={"/cards?operation=update&cardNumber=" + encodeURIComponent(row.cardNumber)}>Update</a></span></td></tr>)}</tbody>
 			</table>
 				</div>
 			</div>

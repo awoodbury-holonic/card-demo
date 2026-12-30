@@ -97,9 +97,7 @@ export default function COPAU0A()
 				</div>
 			</div>}
 			<p role="status">{error || message || (shown && rows.length === 0 ? "No pending authorizations for this account." : "")}</p>
-			<PageNavigation page={ listing }>
-				<a href="/menu">Back to menu</a>
-			</PageNavigation>
+			<PageNavigation page={ listing } />
 		</section>
 	);
 }

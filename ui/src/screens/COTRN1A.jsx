@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const detailFields = [{"property":"transactionId","label":"transactionId"},{"property":"typeCode","label":"typeCode"},{"property":"categoryCode","label":"categoryCode"},{"property":"source","label":"source"},{"property":"description","label":"description"},{"property":"amount","label":"amount"},{"property":"merchantId","label":"merchantId"},{"property":"merchantName","label":"merchantName"},{"property":"merchantCity","label":"merchantCity"},{"property":"merchantZip","label":"merchantZip"},{"property":"cardNumber","label":"cardNumber"},{"property":"originalTimestamp","label":"originalTimestamp"},{"property":"processedTimestamp","label":"processedTimestamp"}];
 const detailLabels = {'transactionId':'Transaction ID','typeCode':'Type code','categoryCode':'Category code','source':'Source','description':'Description','amount':'Amount','merchantId':'Merchant ID','merchantName':'Merchant name','merchantCity':'Merchant city','merchantZip':'Merchant postal code','cardNumber':'Card number','originalTimestamp':'Original timestamp','processedTimestamp':'Processed timestamp'};
@@ -42,7 +42,7 @@ export default function COTRN1A()
 
 	const inquire = async (event) =>
 	{
-		event.preventDefault();
+		event?.preventDefault();
 		const normalizedKey = key.trim();
 		if (!normalizedKey)
 		{
@@ -75,6 +75,11 @@ export default function COTRN1A()
 			setLoading(false);
 		}
 	};
+
+	useEffect(() =>
+	{
+		if (initialKey) inquire();
+	}, []);
 
 	const clear = () =>
 	{
@@ -119,7 +124,6 @@ export default function COTRN1A()
 			</section>}
 			<nav aria-label="Related pages">
 				<a href="/transactions">Transactions</a>
-				<a href="/menu">Menu</a>
 			</nav>
 		</main>
 	);

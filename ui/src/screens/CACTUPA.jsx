@@ -165,7 +165,6 @@ export default function CACTUPA()
 				</div>
 			</form>}
 			{message && <p role="status">{message}</p>}
-			<a href="/menu">Back to menu</a>
 		</main>
 	);
 }

@@ -140,7 +140,6 @@ export default function CACTVWA()
 				value={ result?.customer } />
 			<nav aria-label="Related pages">
 				<a href="/accounts/list">Back to Account List</a>
-				<a href="/menu">Menu</a>
 			</nav>
 		</main>
 	);
