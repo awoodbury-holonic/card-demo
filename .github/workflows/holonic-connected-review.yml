@@ -1,0 +1,185 @@
+name: Holonic pull request analysis
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  review:
+    if: >-
+      github.repository_id == '1463193076' &&
+      github.base_ref == github.event.repository.default_branch &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      check: ${{ steps.analysis.outputs.check }}
+      verdict: ${{ steps.analysis.outputs.verdict }}
+      reason: ${{ steps.analysis.outputs.reason }}
+    steps:
+      # Run only the trusted base workflow. PR code is never checked out or executed.
+      - id: analysis
+        name: Check exact PR commits
+        shell: bash
+        env:
+          PLATFORM: "https://u139znjzjk.execute-api.us-east-1.amazonaws.com"
+          PROJECT: "awoodbury-holonic.card-demo"
+          API_KEY: ${{ secrets.HOLONIC_CONNECTED_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          result_file=
+          verdict=inconclusive
+          reason=github
+          check=
+          finish() {
+            printf 'verdict=%s\nreason=%s\ncheck=%s\n' "$verdict" "$reason" "$check" >> "$GITHUB_OUTPUT"
+            if [[ -n "$result_file" ]]; then rm -f "$result_file"; fi
+          }
+          trap finish EXIT
+
+          reason=credential
+          test -n "$API_KEY"
+          reason=github
+          [[ "$PR" =~ ^[0-9]+$ && "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD" =~ ^[0-9a-f]{40}$ ]]
+          current=$(gh api "repos/$REPO/pulls/$PR" --jq '[.state,.base.sha,.head.sha] | @tsv')
+          [[ "$current" == "$(printf 'open\t%s\t%s' "$BASE" "$HEAD")" ]]
+          merge_base=$(gh api "repos/$REPO/compare/$BASE...$HEAD" --jq .merge_base_commit.sha)
+          [[ "$merge_base" =~ ^[0-9a-f]{40}$ ]]
+
+          api="$PLATFORM/api/projects/$PROJECT"
+          result_file=$(mktemp)
+          request() {
+            local status
+            status=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              --output "$result_file" --write-out '%{http_code}' \
+              -H "Authorization: Bearer $API_KEY" -H 'Accept: application/json' "$@") || return 1
+            case "$status" in
+              429) reason=rate_limit ;;
+              409) reason=stale ;;
+            esac
+            [[ "$status" == 200 || "$status" == 202 ]]
+          }
+
+          reason=baseline
+          # The check only needs the signed revision, which is included on every approved-record page.
+          request "$api/intent?record_version=2&bounded=1&limit=1"
+          revision=$(jq -er 'select(.ok and .record_version == "2") | .revision | select(type == "string" and length > 0)' "$result_file")
+          key=$(printf '%s\0' "$REPO" "$PR" "$BASE" "$HEAD" "$merge_base" "$revision" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | sha256sum)
+          payload=$(jq -n --arg rev "$revision" --arg head "$HEAD" --arg base "$BASE" \
+            --arg merge "$merge_base" --arg key "${key%% *}" \
+            '{spec_revision:$rev,commit:$head,reason:"Review the pull request against the approved baseline.",
+              intended_delta:"Assess the pull request changes.",idempotency_key:("github-pr-"+$key),
+              pr_range:{target:$base,merge_base:$merge}}')
+          reason=submission
+          request -H 'Content-Type: application/json' --data-binary "$payload" "$api/checks?record_version=2"
+          candidate=$(jq -er 'select(.ok) | .result.id | select(test("^check:[0-9a-f]{64}$"))' "$result_file")
+          # Reserve time after polling for the workflow to publish an inconclusive result.
+          deadline=$((SECONDS + 1320))
+          while ((SECONDS < deadline)); do
+            reason=mismatch
+            job=$(jq -ec --arg check "$candidate" --arg head "$HEAD" --arg base "$BASE" \
+              --arg merge "$merge_base" --arg rev "$revision" \
+              'select(.ok) | .result | select(.id==$check and .basis.commit==$head and
+                .basis.spec_revision==$rev and .pr_range.target==$base and .pr_range.merge_base==$merge)' "$result_file") || exit 1
+            case "$(jq -r .status <<< "$job")" in
+              completed)
+                verdict=$(jq -r '
+                  if .verdict == "violated" then "violated"
+                  elif ((.answers // {}) | length) == 0 then "no_rules_evaluated"
+                  elif .verdict == "satisfied" and
+                    ([.scope[]? | select(.=="unresolved" or .=="not_checked" or .=="skipped_disabled_language" or .=="unverified_dependency")] | length == 0)
+                  then "satisfied" else "inconclusive" end' <<< "$job")
+                check=$candidate
+                reason=coverage
+                printf 'Holonic PR analysis: **%s**\n' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+                [[ "$verdict" == satisfied ]]
+                exit
+                ;;
+              failed|stale)
+                check=$candidate
+                reason=failed
+                exit 1
+                ;;
+              queued|running) sleep 10 ;;
+              *) exit 1 ;;
+            esac
+            reason=poll
+            request "$api/checks/$candidate?record_version=2"
+          done
+          reason=timeout
+          exit 1
+
+  comment:
+    needs: review
+    if: >-
+      always() && !cancelled() && needs.review.result != 'skipped' &&
+      github.repository_id == '1463193076'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: holonic-connected-pr-${{ github.repository_id }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Post the PR analysis verdict
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          CHECK: ${{ needs.review.outputs.check }}
+          VERDICT: ${{ needs.review.outputs.verdict }}
+          REASON: ${{ needs.review.outputs.reason }}
+          STUDIO: "https://staging.gov.holonic.com"
+          PROJECT: "awoodbury-holonic.card-demo"
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ && "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
+          current=$(gh api "repos/$REPO/pulls/$PR" --jq '[.state,.base.sha,.head.sha] | @tsv')
+          [[ "$current" == "$(printf 'open\t%s\t%s' "$BASE" "$HEAD")" ]] || exit 0
+          case "$VERDICT" in
+            violated) label="Violation found" ;;
+            satisfied) label="Satisfied" ;;
+            no_rules_evaluated) label="No rules evaluated" ;;
+            *) label="Inconclusive" ;;
+          esac
+          if [[ "$CHECK" =~ ^check:[0-9a-f]{64}$ ]]; then
+            detail="[Open analysis in Studio]($STUDIO/studio/p/$PROJECT/checks/check%3A${CHECK#check:})"
+          else
+            label="Inconclusive"
+            case "$REASON" in
+              credential) detail="The workflow needs its Holonic API key." ;;
+              github) detail="GitHub could not verify the PR comparison." ;;
+              baseline) detail="The approved governance baseline could not be read." ;;
+              submission) detail="Platform could not start an analysis for this PR." ;;
+              rate_limit) detail="The project analysis limit was reached. Retry after the limit resets." ;;
+              mismatch) detail="The analysis did not match the exact PR commits and baseline." ;;
+              stale) detail="The PR comparison or approved baseline changed before analysis could finish." ;;
+              poll) detail="The workflow could no longer retrieve the analysis." ;;
+              timeout) detail="The analysis did not finish within the workflow time limit." ;;
+              *) detail="The workflow ended before it could produce an analysis result." ;;
+            esac
+          fi
+          marker="<!-- holonic-connected-review $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT -->"
+          body=$(printf '%s\nHolonic PR analysis: **%s**\n\n%s' "$marker" "$label" "$detail")
+          comments="repos/$REPO/issues/$PR/comments"
+          found=$(gh api --paginate "$comments?per_page=100" --jq \
+            ".[] | select(.user.login == \"github-actions[bot]\" and (.body|startswith(\"$marker\"))) | .id")
+          if [[ -z "$found" ]]; then
+            gh api --method POST "$comments" -f body="$body" --silent
+          fi
