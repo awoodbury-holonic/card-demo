@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const emptyValue = { userId: "", firstName: "", lastName: "", userType: "" };
 
@@ -20,6 +20,11 @@ export default function COUSR3A()
 		}
 		catch { setMessage("Unable to find user"); }
 	}
+
+	useEffect(() =>
+	{
+		if (initialIdentifier) lookup();
+	}, []);
 
 	async function remove(event)
 	{

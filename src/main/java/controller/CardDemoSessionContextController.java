@@ -10,11 +10,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public final class CardDemoSessionContextController
 {
-	public record SessionContext(boolean authenticated, String role)
+	public record SessionContext(boolean authenticated, String role,
+		String userId)
 	{
 		public SessionContext
 		{
 			Objects.requireNonNull(role, "role");
+			Objects.requireNonNull(userId, "userId");
 		}
 	}
 
@@ -29,6 +31,7 @@ public final class CardDemoSessionContextController
 		boolean authenticated = principalValue instanceof String principal &&
 			!principal.isBlank();
 		return new SessionContext(authenticated,
-			roleValue instanceof String role ? role : "");
+			roleValue instanceof String role ? role : "",
+			authenticated ? ((String) principalValue).trim() : "");
 	}
 }

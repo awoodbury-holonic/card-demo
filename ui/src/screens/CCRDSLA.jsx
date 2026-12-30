@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const detailFields = [{"property":"embossedName","label":"embossedName"},{"property":"activeStatus","label":"activeStatus"},{"property":"expirationMonth","label":"expirationMonth"},{"property":"expirationYear","label":"expirationYear"}];
 const detailLabels = {'embossedName':'Embossed name','activeStatus':'Active status','expirationMonth':'Expiration month','expirationYear':'Expiration year'};
@@ -13,7 +13,7 @@ export default function CCRDSLA()
 
 	async function inquire(event)
 	{
-		event.preventDefault();
+		event?.preventDefault();
 		const normalizedKey = key.trim();
 		if (!normalizedKey)
 		{
@@ -46,6 +46,11 @@ export default function CCRDSLA()
 			setLoading(false);
 		}
 	}
+
+	useEffect(() =>
+	{
+		if (initialKey) inquire();
+	}, []);
 
 	function clear()
 	{
@@ -85,7 +90,6 @@ export default function CCRDSLA()
 			</section>}
 			<nav aria-label="Related pages">
 				<a href="/cards">Credit cards</a>
-				<a href="/menu">Menu</a>
 			</nav>
 		</main>
 	);

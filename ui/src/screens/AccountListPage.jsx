@@ -45,7 +45,6 @@ export default function AccountListPage()
 				</table>
 			</div></div>
 			<PageNavigation page={ listing } />
-			<nav aria-label="Related pages"><a href="/menu">Menu</a></nav>
 		</main>
 	);
 }

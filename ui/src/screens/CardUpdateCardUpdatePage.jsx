@@ -73,6 +73,7 @@ export default function CardUpdateCardUpdatePage()
 
 	if (!cardKey || proposed == null)
 		return <main>
+			<h1>Update credit card</h1>
 			<form onSubmit={findCard} autoComplete="off">
 				<label htmlFor="CardUpdateCardUpdatePage-key">Card number</label>
 				<input id="CardUpdateCardUpdatePage-key" name="cardNumber"
@@ -86,7 +87,7 @@ export default function CardUpdateCardUpdatePage()
 			{outcome && <p role="alert">{outcome}</p>}
 		</main>;
 
-	return <main><form onSubmit={save} autoComplete="off">
+	return <main><h1>Update credit card</h1><form onSubmit={save} autoComplete="off">
 		<label>Card number<input value={cardKey} readOnly /></label>
 		<label>CVV<input type="number" min="0" max="999" step="1" required value={proposed.cvv}
 			onChange={event => setProposed({ ...proposed,
